@@ -123,3 +123,5 @@ class OllamaClient:
         return body
             raise OllamaError("Ollama chat response message must be a JSON object")
         return body
+            raise OllamaError("Ollama chat response message must be a JSON object")
+        return body

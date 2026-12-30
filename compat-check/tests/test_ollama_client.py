@@ -9,7 +9,6 @@ from compat_check.models import CaseOutcome
 from compat_check.ollama_client import OllamaClient, OllamaError
 from compat_check.suite.runner import run_suite
 
-
 @pytest.mark.parametrize(
     ("response", "expected"),
     [
@@ -65,6 +64,17 @@ async def test_chat_invalid_message_types(invalid_message: Any) -> None:
 @respx.mock
 async def test_chat_invalid_message_types(invalid_message: Any) -> None:
     respx.post("http://ollama.test/api/chat").mock(
+@pytest.mark.parametrize(
+    "invalid_message",
+    [
+        None,
+        "string message",
+        ["list message"],
+    ],
+)
+@respx.mock
+async def test_chat_invalid_message_types(invalid_message: Any) -> None:
+    respx.post("http://ollama.test/api/chat").mock(
         return_value=httpx.Response(200, json={"message": invalid_message})
     )
     client = OllamaClient(base_url="http://ollama.test", timeout=5.0)
@@ -73,11 +83,6 @@ async def test_chat_invalid_message_types(invalid_message: Any) -> None:
         await client.chat("test-model", messages=[])
 
     assert "message must be a JSON object" in str(raised.value)
-
-@pytest.mark.parametrize(
-    "invalid_message",
-    [
-        None,
         "string message",
         ["list message"],
     ],
