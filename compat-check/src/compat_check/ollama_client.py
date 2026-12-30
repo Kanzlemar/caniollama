@@ -47,6 +47,22 @@ class OllamaClient:
             resp.raise_for_status()
             return resp.json().get("version", "unknown")
 
+    async def load_model(self, model: str) -> None:
+        """Ask Ollama to load the model without generating a response.
+
+        Only a missing model should skip the suite. Let the cases report other failures.
+        """
+        timeout = httpx.Timeout(
+            self.timeout, read=max(self.timeout, settings.model_load_timeout_seconds)
+        )
+        async with httpx.AsyncClient(base_url=self.base_url, timeout=timeout) as client:
+            try:
+                resp = await client.post("/api/generate", json={"model": model})
+            except httpx.RequestError:
+                return
+            if resp.status_code == 404:
+                raise OllamaModelNotFound(model)
+
     async def chat(
         self,
         model: str,
@@ -83,8 +99,16 @@ class OllamaClient:
                     else f"HTTP {status}"
                 )
                 raise OllamaError(message) from exc
+            except httpx.TimeoutException as exc:
+                detail = str(exc)
+                # Keep the hint visible even if the test result truncates the detail.
+                message = f"timed out (limit: {self.timeout:g} s; see --timeout)"
+                if detail.strip():
+                    message += f": {detail}"
+                raise OllamaError(message) from exc
             except httpx.RequestError as exc:
-                raise OllamaError(str(exc)) from exc
+                detail = str(exc)
+                raise OllamaError(detail if detail.strip() else type(exc).__name__) from exc
 
         try:
             body = resp.json()
@@ -92,4 +116,6 @@ class OllamaClient:
             raise OllamaError("Ollama chat response contained invalid JSON") from exc
         if not isinstance(body, dict):
             raise OllamaError("Ollama chat response must be a JSON object")
+        if "message" in body and not isinstance(body["message"], dict):
+            raise OllamaError("Ollama chat response message must be a JSON object")
         return body
